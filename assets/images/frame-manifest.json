@@ -1,0 +1,17 @@
+{
+  "dir": "assets/images/frames/",
+  "ext": "webp",
+  "canvas": 128,
+  "baseline": 0,
+  "note": "本作主角/车流/建筑全部走本地 GLB（3D），逐帧只用于漂移烟尘。fx.frames 必须与磁盘文件数一致（6 帧，非 2 帧轮播）；canvas 128 是贴图尺寸不是角色尺寸。",
+  "characters": {},
+  "fx": {
+    "driftpuff": {
+      "frames": 6,
+      "canvas": 128,
+      "fps": 18,
+      "loop": false,
+      "note": "漂移烟团：从车尾接地处外扩、上浮、变淡；程序化绘制（Pillow），不占生图额度"
+    }
+  }
+}

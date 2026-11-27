@@ -1,0 +1,1045 @@
+/* ============================================================================
+   Curbside Rush — 1970s 公路片 UI
+   ----------------------------------------------------------------------------
+   主题来源（.analysis/ui-theme.md）：
+     世界观 toy + 1970s Americana → 「油乎乎的餐垫 + 车牌 + 加油站招牌」
+     材质两层：奶油纸底渐变 + 3px 墨线 + 顶部内高光 + 无模糊硬投影（印刷感）
+   规则：
+     · 全站一个缓动性格：--ease（循环动效走 linear / steps）
+     · 全站一个圆角族：4 的整数倍（4 / 8 / 12 / 16），圆形走 50%，胶囊走 999px
+     · 数字一律等宽 tabular-nums：HUD 数值跳动时不抖宽
+     · 拉丁标签大写 + 宽字距；中文不加字距（由 html[lang] 关闭）
+   ========================================================================= */
+
+:root {
+  /* 圆角族（4 的整数倍，只允许这四档 + 50% + 999px） */
+  --r-1: 4px;
+  --r-2: 8px;
+  --r-3: 12px;
+  --r-4: 16px;
+
+  /* 缓动性格：一次到位、末端轻收（不做弹跳，公路片要"稳"） */
+  --ease: cubic-bezier(.24, .72, .24, 1);
+  --t-fast: .12s;
+  --t-mid: .24s;
+  --t-slow: .45s;
+
+  /* 材质层 */
+  --paper: #f6e8cf;
+  --paper-2: #efdcbe;
+  --ink-line: #231a14;
+  --line-w: 3px;
+  --hard: 0 4px 0 rgba(35, 26, 20, .88);
+  --hard-sm: 0 3px 0 rgba(35, 26, 20, .82);
+  --hard-lg: 0 7px 0 rgba(35, 26, 20, .85);
+  --inner: inset 0 2px 0 rgba(255, 255, 255, .72), inset 0 -3px 0 rgba(35, 26, 20, .14);
+
+  /* 尺寸 */
+  --hud-gap: clamp(8px, 1.2vw, 18px);
+  --tap-min: 44px;           /* 触屏热区红线：任何可点元素不得小于它 */
+  --tap: 48px;               /* 实际用的尺寸：比红线多留 4px，手指压边也算命中 */
+
+  --font-ui: "Helvetica Neue", Helvetica, "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+  --font-num: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #1b1410;
+  color: var(--paper);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+body { touch-action: none; user-select: none; }
+
+/* 中文不加大写/宽字距（大写对中文无意义，宽字距会散架） */
+html[lang="zh-CN"] .plate__label,
+html[lang="zh-CN"] .heat__label,
+html[lang="zh-CN"] .order__label,
+html[lang="zh-CN"] .panel__kicker {
+  text-transform: none;
+  letter-spacing: .02em;
+}
+
+.num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* ------------------------------------------------------------------ 活背景 */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(120% 78% at 50% 12%, #6f4a33 0%, #3a2a22 46%, #1b1410 100%);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.backdrop__sun {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: min(78vmin, 620px);
+  height: min(78vmin, 620px);
+  margin: -39vmin 0 0 -39vmin;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 196, 120, .55) 0%, rgba(226, 101, 58, .34) 42%, rgba(226, 101, 58, 0) 72%);
+  animation: sun-breathe 7.5s linear infinite alternate;
+  will-change: transform, opacity;
+}
+
+/* 晒白的横向霾带：缓慢漂移，制造"公路热气" */
+.backdrop__haze {
+  position: absolute;
+  inset: -20% -40%;
+  background:
+    repeating-linear-gradient(0deg,
+      rgba(255, 232, 200, .05) 0px,
+      rgba(255, 232, 200, .05) 2px,
+      rgba(255, 232, 200, 0) 9px,
+      rgba(255, 232, 200, 0) 26px);
+  animation: haze-drift 18s linear infinite;
+  will-change: transform;
+}
+
+/* 印刷颗粒：只用 steps 位移，不做逐帧透明度（免得掉帧） */
+.backdrop__grain {
+  position: absolute;
+  inset: -10%;
+  opacity: .16;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, .5) .5px, rgba(0, 0, 0, 0) .6px),
+    radial-gradient(rgba(0, 0, 0, .45) .5px, rgba(0, 0, 0, 0) .6px);
+  background-size: 3px 3px, 4px 4px;
+  background-position: 0 0, 1px 2px;
+  animation: grain-step .6s steps(3) infinite;
+}
+
+@keyframes sun-breathe {
+  from { transform: scale(1); opacity: .82; }
+  to   { transform: scale(1.08); opacity: 1; }
+}
+@keyframes haze-drift {
+  from { transform: translate3d(-3%, 0, 0); }
+  to   { transform: translate3d(3%, 0, 0); }
+}
+@keyframes grain-step {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-2px, 1px, 0); }
+}
+
+/* ------------------------------------------------------------------ 舞台 */
+.stage {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+}
+
+.stage.is-shaking { animation: stage-shake .3s var(--ease); }
+
+@keyframes stage-shake {
+  0%   { transform: translate3d(0, 0, 0); }
+  22%  { transform: translate3d(calc(var(--shake, 6px) * -1), calc(var(--shake, 6px) * .5), 0); }
+  55%  { transform: translate3d(var(--shake, 6px), calc(var(--shake, 6px) * -.4), 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+.game-root { position: absolute; inset: 0; }
+.game-root canvas { display: block; width: 100%; height: 100%; }
+
+.ui-root {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;      /* 只有具体控件吃事件，画布拖拽不被 UI 抢走 */
+}
+.ui-root button,
+.ui-root .overlay.is-open { pointer-events: auto; }
+
+/* ------------------------------------------------------------------ HUD */
+.hud {
+  position: absolute;
+  inset: 0;
+  padding: clamp(10px, 1.6vw, 22px);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: start;
+  gap: var(--hud-gap);
+  pointer-events: none;
+}
+.hud[hidden] { display: none; }
+
+.hud__left,
+.hud__right {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.hud__right { justify-content: flex-end; }
+.hud__center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: min(42vw, 460px);
+}
+
+/* 车牌：奶油底 + 墨线 + 硬投影（两层材质） */
+.plate {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 12px 7px;
+  min-width: 76px;
+  border: var(--line-w) solid var(--ink-line);
+  border-radius: var(--r-2);
+  background: linear-gradient(180deg, #fff6e4 0%, var(--paper) 55%, var(--paper-2) 100%);
+  box-shadow: var(--hard), var(--inner);
+  color: var(--ink-line);
+  transform: rotate(-1.2deg);
+}
+.plate--coins { transform: rotate(1deg); }
+
+.plate__label {
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  opacity: .62;
+}
+.plate__value {
+  font-size: clamp(18px, 2.2vw, 24px);
+  font-weight: 800;
+  line-height: 1.05;
+}
+
+/* 保温条：整条就是"餐还烫不烫" */
+.heat {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 12px 10px;
+  border: var(--line-w) solid var(--ink-line);
+  border-radius: var(--r-3);
+  background: linear-gradient(180deg, #fff6e4 0%, var(--paper) 60%, #e6d2ae 100%);
+  box-shadow: var(--hard), var(--inner);
+  color: var(--ink-line);
+  transition: background var(--t-mid) var(--ease);
+}
+
+.heat__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.heat__label {
+  font-size: 10px;
+  letter-spacing: .2em;
+  text-transform: uppercase;
+  opacity: .64;
+}
+
+.heat__value {
+  font-size: clamp(16px, 2vw, 21px);
+  font-weight: 800;
+  letter-spacing: .01em;
+}
+
+.heat__track {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #3b2c22 0%, #523d2d 100%);
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, .55), inset 0 -1px 0 rgba(255, 255, 255, .12);
+  overflow: hidden;
+}
+
+.heat__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffd27a 0%, var(--ui-primary) 58%, #b8451f 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55);
+  transition: width .18s var(--ease), background var(--t-mid) var(--ease);
+}
+
+.heat.is-warn .heat__value { color: var(--ui-danger); }
+.heat.is-warn .heat__fill {
+  background: linear-gradient(180deg, #ff9a72 0%, var(--ui-danger) 70%, #7d1f14 100%);
+  animation: heat-pulse .7s linear infinite alternate;
+}
+.heat.is-warn { border-color: var(--ui-danger); }
+
+@keyframes heat-pulse {
+  from { opacity: .62; }
+  to   { opacity: 1; }
+}
+
+/* 送达进度：像点单条 */
+.order {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border: 2px solid var(--ink-line);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 246, 228, .96) 0%, rgba(233, 213, 180, .96) 100%);
+  box-shadow: var(--hard-sm), var(--inner);
+  color: var(--ink-line);
+}
+
+.order__label {
+  font-size: 9px;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  opacity: .6;
+}
+
+.order__value { font-size: 15px; font-weight: 800; }
+
+/* 送货导航：黄铜小胶囊 + 会转的箭头。箭头默认朝上＝目标在正前方。 */
+.hud__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.navi {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 13px 3px 8px;
+  border: 2px solid var(--ink-line);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffedb8 0%, #f0c458 100%);
+  box-shadow: var(--hard-sm), var(--inner);
+  color: var(--ink-line);
+  transition: opacity var(--t-fast) var(--ease);
+}
+.navi[data-on="0"] { display: none; }
+
+.navi__arrow {
+  width: 18px;
+  height: 18px;
+  fill: #a8341b;                       /* 锈红：和奶油底对比强，一眼看到朝向 */
+  transform-origin: 50% 56%;
+  transition: transform .1s linear;    /* 跟手，但消掉 12.5Hz 的整数度跳变 */
+}
+
+/* 目标在身后（|角度| > 100°）：箭头换成警示色并轻脉动，提醒该掉头了 */
+.navi[data-far="1"] .navi__arrow { fill: #1f7a5c; animation: navi-nudge 1.1s steps(2, end) infinite; }
+@keyframes navi-nudge {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .45; }
+}
+
+.navi__dist { font-size: 17px; font-weight: 800; line-height: 1; }
+.navi__unit { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; opacity: .62; }
+
+/* 转速表：仪表盘面 + 内圈 + 指针 */
+.tacho {
+  position: relative;
+  width: clamp(108px, 12vw, 148px);
+  aspect-ratio: 1;
+  flex: 0 0 auto;
+}
+
+.tacho__dial { width: 100%; height: 100%; display: block; }
+
+.tacho__rim {
+  fill: #1d1510;
+  stroke: #0f0a07;
+  stroke-width: 2;
+}
+
+.tacho__face {
+  fill: #f3e3c6;
+  stroke: #2a1e16;
+  stroke-width: 2.5;
+}
+
+.tacho__ticks line { stroke: #4a3628; }
+.tacho__needle path { fill: var(--ui-danger); }
+.tacho__hub { fill: #2a1e16; }
+
+.tacho__needle { transition: transform .1s linear; }
+
+.tacho__readout {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 22%;          /* 落在表盘下半部（奶油面上），别压到外圈 */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  color: #2a1e16;
+}
+
+.tacho__speed {
+  font-size: clamp(17px, 2.1vw, 23px);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.tacho__unit {
+  font-size: 8px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  opacity: .55;
+}
+
+.tacho__gear {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;          /* 挪到表盘右下角，不和速度数字抢位置 */
+  min-width: 26px;
+  padding: 2px 5px 3px;
+  text-align: center;
+  border: 2px solid var(--ink-line);
+  border-radius: var(--r-1);
+  background: linear-gradient(180deg, #fff6e4, #e8d5b2);
+  box-shadow: var(--hard-sm);
+  color: var(--ink-line);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.hud__buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* ------------------------------------------------------------------ 按钮 */
+/* [hidden] 必须真的隐藏：.btn 的 display:inline-flex 属于作者样式，会盖掉浏览器
+   默认的 [hidden]{display:none}。不写这条，SDK 没加载时"看广告"按钮照样亮着，
+   玩家点下去只会得到一句"广告没准备好"。 */
+[hidden] { display: none !important; }
+
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 20px;
+  border: var(--line-w) solid var(--ink-line);
+  border-radius: var(--r-2);
+  background: linear-gradient(180deg, #fff7e8 0%, var(--paper) 52%, #e2cba6 100%);
+  box-shadow: var(--hard), var(--inner);
+  color: var(--ink-line);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: transform var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease),
+              filter var(--t-fast) var(--ease);
+}
+
+.btn:hover { filter: brightness(1.04); transform: translateY(-1px); }
+.btn:active { transform: translateY(2px); box-shadow: var(--hard-sm), var(--inner); }
+.btn:focus-visible { outline: 3px solid var(--ui-secondary); outline-offset: 3px; }
+.btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+
+.btn--primary {
+  background: linear-gradient(180deg, #ffb27a 0%, var(--ui-primary) 46%, #a83f22 100%);
+  color: #fff8ec;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .35);
+}
+
+.btn--accent {
+  background: linear-gradient(180deg, #ffe08a 0%, #e9b23c 52%, #a97a1c 100%);
+  color: #241a10;
+}
+
+/* 次级按钮：全部长在奶油纸面板上，所以是「墨线描边的纸按钮」而不是透明白字
+   （透明白字压在米黄纸上等于隐形 —— 首屏的 Liveries 就这么消失过） */
+.btn--ghost {
+  background: linear-gradient(180deg, rgba(255, 252, 244, .92) 0%, rgba(239, 220, 190, .92) 100%);
+  color: var(--ink-line);
+  border-color: rgba(35, 26, 20, .78);
+  box-shadow: 0 3px 0 rgba(35, 26, 20, .78), inset 0 1px 0 rgba(255, 255, 255, .7);
+}
+.btn--ghost:hover { background: linear-gradient(180deg, #fffdf7 0%, #f3e3c6 100%); }
+
+.btn--ad {
+  background: linear-gradient(180deg, #b9e4de 0%, var(--ui-secondary) 52%, #1d6360 100%);
+  color: #06211f;
+}
+
+.btn--wide { width: 100%; }
+
+/* 图标按钮：方形热区，不小于 48px */
+.btn--icon {
+  width: var(--tap);
+  height: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  border-radius: var(--r-2);
+  flex: 0 0 auto;
+}
+
+.btn__icon { width: 22px; height: 22px; display: block; }
+.btn__icon svg { width: 100%; height: 100%; }
+.btn__icon.ico-off { display: none; }
+body.is-muted .btn__icon.ico-on { display: none; }
+body.is-muted .btn__icon.ico-off { display: block; }
+
+/* 灌注次数徽标：三态用配色区分，不靠"消失"表达 */
+.assist__badge {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--ink-line);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff6e4, #e0c99f);
+  box-shadow: var(--hard-sm);
+  color: var(--ink-line);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+#btn-assist[data-state="ready"] .assist__badge {
+  background: linear-gradient(180deg, #c8f0ea, var(--ui-secondary));
+  color: #04211e;
+}
+#btn-assist[data-state="refill"] .assist__badge {
+  background: linear-gradient(180deg, #ffe08a, #e9b23c);
+  color: #241a10;
+  animation: badge-tap 1.1s linear infinite alternate;
+}
+#btn-assist[data-state="empty"] { opacity: .5; }
+
+@keyframes badge-tap {
+  from { transform: translateY(0); }
+  to   { transform: translateY(-2px); }
+}
+
+/* ------------------------------------------------------------------ 横幅/吐司 */
+.banner {
+  position: absolute;
+  left: 50%;
+  top: clamp(106px, 15vh, 164px);   /* 必须让开 HUD 的两行（保温条 + DROPS/导航），否则压边 */
+  transform: translate(-50%, -8px) rotate(-1deg);
+  padding: 8px 22px;
+  max-width: min(86vw, 640px);
+  text-align: center;
+  border: var(--line-w) solid var(--ink-line);
+  border-radius: var(--r-1);
+  background: linear-gradient(180deg, #fff7e8 0%, var(--paper) 60%, #e4cda8 100%);
+  box-shadow: var(--hard), var(--inner);
+  color: var(--ink-line);
+  font-size: clamp(13px, 1.5vw, 17px);
+  font-weight: 800;
+  letter-spacing: .06em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--t-mid) var(--ease), transform var(--t-mid) var(--ease);
+}
+.banner.is-open { opacity: 1; transform: translate(-50%, 0) rotate(-1deg); }
+
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(96px, 16vh, 168px);
+  transform: translate(-50%, 10px);
+  padding: 9px 18px;
+  max-width: min(84vw, 560px);
+  text-align: center;
+  border: 2px solid rgba(246, 232, 207, .5);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(28, 20, 15, .92), rgba(15, 10, 8, .94));
+  box-shadow: 0 4px 0 rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .14);
+  color: var(--paper);
+  font-size: 13px;
+  letter-spacing: .04em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--t-mid) var(--ease), transform var(--t-mid) var(--ease);
+}
+.toast.is-open { opacity: 1; transform: translate(-50%, 0); }
+
+/* ------------------------------------------------------------------ 引导 */
+.keybar {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(18px, 3vh, 34px);
+  transform: translate(-50%, 12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  max-width: min(94vw, 780px);
+  padding: 9px 18px;
+  border: 2px solid rgba(246, 232, 207, .28);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(30, 22, 16, .82), rgba(16, 11, 8, .88));
+  box-shadow: 0 4px 0 rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .12);
+  color: var(--paper);
+  font-size: 12px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--t-mid) var(--ease), transform var(--t-mid) var(--ease);
+}
+/* 局内常驻：0.92 而不是 1，让它退到画面之后，不跟赛道抢注意力 */
+.keybar.is-open { opacity: .92; transform: translate(-50%, 0); }
+
+.keybar__item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.keybar__sep { width: 2px; height: 14px; border-radius: 999px; background: rgba(246, 232, 207, .24); }
+
+.keycap {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 6px;
+  border: 2px solid rgba(246, 232, 207, .55);
+  border-radius: var(--r-1);
+  background: linear-gradient(180deg, rgba(255, 247, 232, .18), rgba(255, 247, 232, .04));
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .4);
+  font-family: var(--font-num);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* 圆环提示：呼吸圈 + 文案，落在黄框附近 */
+.hint {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px 8px 10px;
+  border: 2px solid rgba(233, 196, 106, .8);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(28, 20, 14, .86), rgba(16, 11, 8, .9));
+  color: var(--paper);
+  font-size: 13px;
+  letter-spacing: .04em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--t-mid) var(--ease);
+}
+.hint.is-open { opacity: 1; }
+
+.hint__ring {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #e9c46a;
+  border-radius: 50%;
+  animation: hint-ring 1.2s linear infinite;
+}
+
+@keyframes hint-ring {
+  0%   { transform: scale(.7); opacity: 1; }
+  70%  { transform: scale(1.25); opacity: .25; }
+  100% { transform: scale(1.25); opacity: 0; }
+}
+
+/* ------------------------------------------------------------------ 触屏踏板 */
+.touch-controls {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 40vh;
+  display: none;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 0 clamp(12px, 3vw, 28px) clamp(14px, 3vh, 30px);
+  pointer-events: none;
+}
+.touch-controls.is-on { display: flex; }
+
+.touch__side {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.tbtn {
+  width: clamp(64px, 15vw, 84px);
+  height: clamp(64px, 15vw, 84px);
+  display: grid;
+  place-items: center;
+  border: var(--line-w) solid rgba(35, 26, 20, .9);
+  border-radius: var(--r-3);
+  background: linear-gradient(180deg, rgba(255, 247, 232, .38), rgba(255, 247, 232, .12));
+  box-shadow: 0 4px 0 rgba(0, 0, 0, .45), inset 0 2px 0 rgba(255, 255, 255, .28);
+  color: var(--paper);
+  pointer-events: auto;
+  transition: transform var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
+}
+.tbtn svg { width: 34px; height: 34px; }
+.tbtn.is-on { transform: translateY(3px); background: linear-gradient(180deg, var(--ui-primary), #93331a); }
+.tbtn--gas { border-color: rgba(233, 196, 106, .85); }
+.tbtn--brake { border-color: rgba(200, 64, 47, .8); }
+
+/* ------------------------------------------------------------------ 覆盖层 */
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: clamp(12px, 3vw, 32px);
+  background: radial-gradient(90% 70% at 50% 40%, rgba(40, 26, 18, .55) 0%, rgba(14, 9, 6, .86) 100%);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--t-mid) var(--ease), visibility var(--t-mid) var(--ease);
+}
+.overlay.is-open { opacity: 1; visibility: visible; }
+
+.panel {
+  position: relative;
+  width: min(92vw, 560px);
+  max-height: 92vh;
+  overflow: auto;
+  padding: clamp(18px, 2.6vw, 30px);
+  border: var(--line-w) solid var(--ink-line);
+  border-radius: var(--r-4);
+  background: linear-gradient(180deg, #fffaf0 0%, var(--paper) 42%, #e8d3ae 100%);
+  box-shadow: var(--hard-lg), inset 0 3px 0 rgba(255, 255, 255, .8), inset 0 -5px 0 rgba(35, 26, 20, .12);
+  color: var(--ink-line);
+  text-align: center;
+  transform: translateY(10px) scale(.985);
+  transition: transform var(--t-slow) var(--ease);
+}
+.overlay.is-open .panel { transform: translateY(0) scale(1); }
+
+/* 餐垫压边：一圈虚线内框，替代"模板卡片" */
+.panel::after {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border: 2px dashed rgba(35, 26, 20, .16);
+  border-radius: var(--r-3);
+  pointer-events: none;
+}
+
+.panel__kicker {
+  margin: 0 0 4px;
+  font-size: 10px;
+  letter-spacing: .26em;
+  text-transform: uppercase;
+  opacity: .58;
+}
+
+.panel__title {
+  margin: 0 0 6px;
+  font-size: clamp(24px, 4.2vw, 40px);
+  font-weight: 900;
+  line-height: 1.04;
+  letter-spacing: -.01em;
+  text-shadow: 0 2px 0 rgba(255, 255, 255, .7), 0 4px 0 rgba(35, 26, 20, .14);
+}
+
+.panel__desc {
+  margin: 0 auto 16px;
+  max-width: 40ch;
+  font-size: clamp(13px, 1.15vw, 15px);
+  line-height: 1.55;
+  opacity: .86;
+}
+
+.panel__note {
+  margin: 14px 0 0;
+  font-size: 11px;
+  letter-spacing: .04em;
+  opacity: .5;
+}
+
+.panel__stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 8px 10px;
+  border: 2px solid rgba(35, 26, 20, .85);
+  border-radius: var(--r-2);
+  background: linear-gradient(180deg, #fffdf6 0%, #f1e0c2 100%);
+  box-shadow: var(--hard-sm), inset 0 2px 0 rgba(255, 255, 255, .8);
+}
+
+.stat__label {
+  font-size: 9px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  opacity: .6;
+}
+.stat__value { font-size: clamp(17px, 2.4vw, 22px); font-weight: 800; }
+
+.panel__ad {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px;
+  border: 2px dashed rgba(35, 26, 20, .28);
+  border-radius: var(--r-3);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, .18));
+}
+
+.btn-row { display: flex; gap: 10px; justify-content: center; }
+.btn-row--sub { margin-top: 10px; }
+
+/* ------------------------------------------------------------------ 涂装商店 */
+.shopgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 10px;
+  margin: 0 0 16px;
+}
+
+.livery {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: stretch;
+  padding: 8px;
+  border: 2px solid rgba(35, 26, 20, .85);
+  border-radius: var(--r-2);
+  background: linear-gradient(180deg, #fffdf6 0%, #efdfc2 100%);
+  box-shadow: var(--hard-sm), inset 0 2px 0 rgba(255, 255, 255, .7);
+  color: var(--ink-line);
+  font-family: var(--font-ui);
+  cursor: pointer;
+  transition: transform var(--t-fast) var(--ease), filter var(--t-fast) var(--ease);
+}
+.livery:hover { transform: translateY(-2px); filter: brightness(1.03); }
+.livery:focus-visible { outline: 3px solid var(--ui-secondary); outline-offset: 2px; }
+
+.livery__swatch {
+  height: 42px;
+  border: 2px solid rgba(35, 26, 20, .7);
+  border-radius: var(--r-1);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, .45), inset 0 -4px 0 rgba(0, 0, 0, .2);
+}
+
+.livery__label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-align: left;
+}
+
+.livery__tag {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-align: left;
+  opacity: .7;
+}
+.livery__tag svg { width: 16px; height: 16px; vertical-align: -3px; }
+
+.livery[data-state="equipped"] {
+  border-color: var(--ui-secondary);
+  box-shadow: var(--hard-sm), inset 0 0 0 3px rgba(47, 143, 138, .3);
+  cursor: default;
+}
+.livery[data-state="equipped"] .livery__tag { color: var(--ui-secondary); opacity: 1; }
+.livery[data-state="locked"] .livery__swatch { opacity: .55; }
+.livery[data-state="locked"] .livery__tag { color: var(--ui-danger); opacity: 1; }
+
+/* ------------------------------------------------------------------ 开屏 */
+.boot {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  background: radial-gradient(110% 80% at 50% 46%, #4a3226 0%, #2a1c14 52%, #140d09 100%);
+  transition: opacity var(--t-slow) var(--ease), transform var(--t-slow) var(--ease);
+}
+.boot.is-done { opacity: 0; transform: scale(1.03); pointer-events: none; }
+.boot[hidden] { display: none; }
+
+/* 氛围底图：JS 载入成功才设 background-image，失败时保留渐变（不出现破图） */
+.boot__bg {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+  opacity: .5;
+}
+
+.boot__veil {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(70% 55% at 50% 52%, rgba(255, 200, 140, .16) 0%, rgba(20, 13, 9, 0) 70%),
+    linear-gradient(180deg, rgba(20, 13, 9, .55) 0%, rgba(20, 13, 9, .18) 40%, rgba(20, 13, 9, .9) 100%);
+}
+
+.boot__kicker {
+  position: relative;
+  margin: 0 0 6px;
+  font-size: 10px;
+  letter-spacing: .34em;
+  text-transform: uppercase;
+  opacity: .62;
+}
+
+.boot__title {
+  position: relative;
+  margin: 0 0 22px;
+  font-size: clamp(30px, 6vw, 62px);
+  font-weight: 900;
+  letter-spacing: -.015em;
+  color: #fff5e2;
+  text-shadow: 0 3px 0 rgba(35, 26, 20, .9), 0 8px 0 rgba(226, 101, 58, .28);
+}
+
+/* 轮毂圆环：两圈反向旋转 + 中心方块（loading 的"动作"来自转速） */
+.boot__ring {
+  position: relative;
+  width: 88px;
+  height: 88px;
+  margin: 0 0 22px;
+  display: grid;
+  place-items: center;
+}
+.boot__ring i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 4px dashed rgba(246, 232, 207, .34);
+  animation: ring-spin 3.4s linear infinite;
+}
+.boot__ring i:nth-child(2) {
+  inset: 12px;
+  border-width: 3px;
+  border-style: dotted;
+  border-color: rgba(226, 101, 58, .7);
+  animation-direction: reverse;
+  animation-duration: 2.2s;
+}
+.boot__core {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-1);
+  background: linear-gradient(180deg, #ffd9a8, var(--ui-primary));
+  box-shadow: 0 0 0 3px rgba(35, 26, 20, .8), 0 0 22px rgba(226, 101, 58, .55);
+}
+@keyframes ring-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+.boot__bar {
+  position: relative;
+  width: min(78vw, 340px);
+  height: 12px;
+  border: 3px solid rgba(246, 232, 207, .82);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, .55), rgba(0, 0, 0, .3));
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .6);
+  overflow: hidden;
+}
+.boot__bar em {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: repeating-linear-gradient(115deg, var(--ui-primary) 0 8px, #f0a061 8px 16px);
+  transition: width .18s var(--ease);
+}
+
+.boot__pct {
+  position: relative;
+  margin: 10px 0 0;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  letter-spacing: .08em;
+  color: #ffe9c9;
+}
+.boot__pct b { font-size: 22px; font-weight: 800; }
+
+.boot__tip {
+  position: relative;
+  margin: 10px 0 0;
+  font-size: 11px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  opacity: .55;
+}
+
+.boot__mark {
+  position: absolute;
+  bottom: 20px;
+  left: 0;
+  right: 0;
+  font-size: 10px;
+  letter-spacing: .3em;
+  text-transform: uppercase;
+  opacity: .38;
+}
+
+/* ------------------------------------------------------------------ 无障碍/降级 */
+@media (prefers-reduced-motion: reduce) {
+  .backdrop__sun, .backdrop__haze, .backdrop__grain,
+  .boot__ring i, .heat.is-warn .heat__fill, #btn-assist[data-state="refill"] .assist__badge,
+  .hint__ring, .stage.is-shaking { animation: none; }
+}
+
+@media (max-width: 720px) {
+  .hud__center { min-width: 0; flex: 1; }
+  .plate { min-width: 62px; padding: 5px 8px 6px; }
+  .plate__label { letter-spacing: .1em; }
+  .hud__buttons { flex-direction: row; }
+  .keybar { font-size: 11px; gap: 10px; padding: 7px 12px; }
+  .panel::after { inset: 7px; }
+}
+
+@media (max-height: 460px) {
+  /* 短屏（手机横屏）：横幅往下让开"HUD 中列"（保温条 + 送达进度），
+     否则开局那句 "Stop 1 · Two Blocks" 会正好盖住 DROPS 计数 */
+  .banner { top: 100px; font-size: 12px; padding: 6px 16px; }
+  .panel { max-height: 88vh; }
+  .boot__ring { width: 62px; height: 62px; margin-bottom: 12px; }
+  .boot__title { margin-bottom: 12px; }
+}
+
+/* ---------- City Drifter HUD 扩展 ---------- */
+.order--task { max-width: 30rem; }
+.order--task .order__value { font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.heat--damage .heat__fill { background: linear-gradient(90deg, #3f9ab0, #7fd4e6); transition: width 0.25s ease; }
+.heat--damage .heat__fill[data-low="1"] { background: linear-gradient(90deg, #b02418, #e05a3a); animation: dmg-pulse 0.9s ease-in-out infinite; }
+@keyframes dmg-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.touch__aux { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+.tbtn--aux { width: 3rem; height: 3rem; opacity: 0.82; }

@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>City Drifter | pipygames.com</title>
+<meta name="description" content="An open low-poly city, three cars and six shifts of light. Light beacons, race the speed gates, park the bus — the streets are yours." />
+<meta name="theme-color" content="#161a22" />
+<link rel="icon" href="data:," />
+
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="pipygames.com" />
+<meta property="og:title" content="City Drifter" />
+<meta property="og:description" content="One open city, three cars, six shifts of light. Drift the streets." />
+<meta property="og:url" content="https://pipygames.com/games/city-drifter/" />
+<meta property="og:image" content="https://pipygames.com/games/city-drifter/poster.jpg" />
+<meta property="og:image:type" content="image/jpeg" />
+<meta property="og:image:width" content="800" />
+<meta property="og:image:height" content="450" />
+<meta property="og:locale" content="en_US" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="City Drifter" />
+<meta name="twitter:description" content="One open city, three cars, six shifts of light. Drift the streets." />
+<meta name="twitter:image" content="https://pipygames.com/games/city-drifter/poster.jpg" />
+
+<link rel="stylesheet" href="styles.css" />
+
+<!-- 广告 SDK：唯一合法形态是这条线上外链（必须排在 ES Module 入口之前） -->
+<script src="https://pipygames.com/sdk/pipysdk.min.js" data-app-id="city-drifter" defer></script>
+
+<script>
+  /* file:// 打开时 ES module 会被 CORS 拦：给一句明确指引，不留白屏 */
+  if (location.protocol === "file:") {
+    window.addEventListener("DOMContentLoaded", function () {
+      var tip = document.getElementById("boot-tip");
+      if (tip) tip.textContent = "Open over http: run start.bat, ES modules are blocked on file://";
+    });
+  }
+</script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./lib/three.module.js",
+    "config/": "./config/",
+    "core/": "./src/core/",
+    "art/": "./src/art/",
+    "game/": "./src/game/",
+    "ui/": "./src/ui/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="backdrop" class="backdrop" aria-hidden="true">
+  <span class="backdrop__sun"></span>
+  <span class="backdrop__haze"></span>
+  <span class="backdrop__grain"></span>
+</div>
+
+<div id="stage" class="stage">
+  <div id="game-root" class="game-root"></div>
+
+  <div id="ui-root" class="ui-root">
+    <!-- ================= HUD ================= -->
+    <div class="hud" id="hud" hidden>
+      <div class="hud__left">
+        <div class="plate plate--stop">
+          <span class="plate__label" data-i18n="hud.level">Stop</span>
+          <span class="plate__value num" id="hud-level">1</span>
+        </div>
+        <div class="plate plate--coins">
+          <span class="plate__label" data-i18n="hud.coins">Coins</span>
+          <span class="plate__value num" id="hud-coins">0</span>
+        </div>
+      </div>
+
+      <div class="hud__center">
+        <div class="order order--task" id="hud-task-row">
+          <span class="order__label" data-i18n="hud.glass">Task</span>
+          <span class="order__value" id="hud-task">--</span>
+        </div>
+        <div class="heat" id="hud-heat">
+          <div class="heat__top">
+            <span class="heat__label" id="hud-heat-label" data-i18n="hud.time">Heat</span>
+            <span class="heat__value num" id="hud-time" aria-live="polite">--</span>
+          </div>
+          <div class="heat__track"><em class="heat__fill" id="hud-heat-fill"></em></div>
+        </div>
+        <div class="heat heat--damage" id="hud-damage">
+          <div class="heat__top">
+            <span class="heat__label" data-i18n="hud.damage">Damage</span>
+            <span class="heat__value num" id="hud-vehicle">--</span>
+          </div>
+          <div class="heat__track"><em class="heat__fill" id="hud-damage-fill"></em></div>
+        </div>
+        <div class="hud__row">
+          <div class="order">
+            <span class="order__label" data-i18n="hud.stops">Drops</span>
+            <span class="order__value num" id="hud-stops">0/0</span>
+          </div>
+          <!-- 送货导航：箭头永远指向当前要去的站点，旁边是直线距离 -->
+          <div class="navi" id="navi" data-on="0">
+            <svg class="navi__arrow" id="navi-arrow" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2.4 3.2 20.6l8.8-5.3 8.8 5.3z" />
+            </svg>
+            <span class="navi__dist num" id="navi-dist">--</span>
+            <span class="navi__unit" data-i18n="hud.meters">m</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud__right">
+        <div class="tacho" id="tacho">
+          <svg class="tacho__dial" viewBox="0 0 100 100" aria-hidden="true">
+            <circle class="tacho__rim" cx="50" cy="46" r="44" />
+            <circle class="tacho__face" cx="50" cy="46" r="38" />
+            <g class="tacho__ticks" id="tacho-ticks"></g>
+            <g class="tacho__needle" id="tacho-needle">
+              <path d="M50 46 L50 15 L53 46 Z" />
+            </g>
+            <circle class="tacho__hub" cx="50" cy="46" r="4" />
+          </svg>
+          <div class="tacho__readout">
+            <span class="tacho__speed num" id="hud-speed" aria-live="polite">0</span>
+            <span class="tacho__unit" data-i18n="hud.speed">km/h</span>
+          </div>
+          <div class="tacho__gear"><em class="num" id="hud-gear">N</em></div>
+        </div>
+
+        <div class="hud__buttons">
+          <button class="btn btn--icon" id="btn-assist" type="button" data-state="ready" aria-label="Drift boost">
+            <span class="btn__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <path d="M4 15c3.6 0 5-7 8-7s4.4 7 8 7" /><path d="M4 19h16" />
+              </svg>
+            </span>
+            <span class="assist__badge num" id="assist-badge">3</span>
+          </button>
+          <button class="btn btn--icon" id="btn-shop" type="button" aria-label="Liveries">
+            <span class="btn__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <path d="M4 20h16" /><path d="M6 20V9l6-5 6 5v11" /><path d="M10 20v-5h4v5" />
+              </svg>
+            </span>
+          </button>
+          <button class="btn btn--icon" id="btn-sound" type="button" aria-label="Sound">
+            <span class="btn__icon ico-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M19 6a8 8 0 0 1 0 12"/></svg></span>
+            <span class="btn__icon ico-off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m17 9 4 6"/><path d="m21 9-4 6"/></svg></span>
+          </button>
+          <button class="btn btn--icon" id="btn-pause" type="button" aria-label="Pause">
+            <span class="btn__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg></span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="banner" id="banner"></div>
+
+    <!-- ================= 底部按键图例（PC 常驻，触屏隐藏） ================= -->
+    <div class="keybar" id="keybar">
+      <span class="keybar__item"><span class="keycap">W</span><span class="keycap">S</span><span data-i18n="key.gasBrake">Throttle / Brake</span></span>
+      <span class="keybar__sep"></span>
+      <span class="keybar__item"><span class="keycap">A</span><span class="keycap">D</span><span data-i18n="key.steer">Steer</span></span>
+      <span class="keybar__sep"></span>
+      <span class="keybar__item"><span class="keycap">Space</span><span data-i18n="key.drift">Drift</span></span>
+      <span class="keybar__sep"></span>
+      <span class="keybar__item"><span class="keycap">V</span><span data-i18n="key.switch">Car</span></span>
+      <span class="keybar__sep"></span>
+      <span class="keybar__item"><span class="keycap">C</span><span data-i18n="key.camera">Camera</span></span>
+      <span class="keybar__sep"></span>
+      <span class="keybar__item"><span class="keycap">H</span><span data-i18n="key.horn">Horn</span></span>
+      <span class="keybar__sep"></span>
+      <span class="keybar__item"><span class="keycap">R</span><span data-i18n="key.reset">Reset</span></span>
+      <span class="keybar__sep"></span>
+      <span class="keybar__item"><span class="keycap">Esc</span><span data-i18n="key.pause">Pause</span></span>
+    </div>
+
+    <div class="hint" id="hint">
+      <span class="hint__ring" aria-hidden="true"></span>
+      <span class="hint__text" id="hint-text">Hold the throttle</span>
+    </div>
+
+    <!-- ================= 触屏控件：驾驶 4 键 + 喇叭/换车/视角 ================= -->
+    <div class="touch-controls" id="touch">
+      <div class="touch__side touch__side--left">
+        <button class="tbtn" id="pad-left" type="button" aria-label="Steer left">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15 4 7 12l8 8z"/></svg>
+        </button>
+        <button class="tbtn" id="pad-right" type="button" aria-label="Steer right">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 4l8 8-8 8z"/></svg>
+        </button>
+        <div class="touch__aux">
+          <button class="tbtn tbtn--aux" id="pad-horn" type="button" aria-label="Horn">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 10v4h4l5 4V6l-5 4H3z"/><path d="M16 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+          <button class="tbtn tbtn--aux" id="pad-switch" type="button" aria-label="Switch car">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 17h16M6 17v-4l2-5h8l2 5v4"/><circle cx="8" cy="17" r="1.6"/><circle cx="16" cy="17" r="1.6"/></svg>
+          </button>
+          <button class="tbtn tbtn--aux" id="pad-cam" type="button" aria-label="Camera">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="7" width="13" height="10" rx="2"/><path d="m16 11 5-3v8l-5-3"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="touch__side touch__side--right">
+        <button class="tbtn tbtn--brake" id="pad-brake" type="button" aria-label="Brake">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+        </button>
+        <button class="tbtn tbtn--gas" id="pad-gas" type="button" aria-label="Throttle">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 4l7 9h-4.2v7H9.2v-7H5z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <!-- ================= 主菜单 ================= -->
+    <div class="overlay is-open" id="ov-menu">
+      <div class="panel panel--menu">
+        <p class="panel__kicker" data-i18n="menu.kicker">Downtown · all-night garage</p>
+        <h1 class="panel__title" id="menu-title">City Drifter</h1>
+        <p class="panel__desc" data-i18n="menu.tagline">Keep the food hot. Drift to buy the seconds back.</p>
+        <div class="btn-row">
+          <button class="btn btn--primary btn--wide" id="btn-play" type="button" data-i18n="menu.play">Start the run</button>
+        </div>
+        <div class="btn-row btn-row--sub">
+          <button class="btn btn--ghost" id="btn-menu-shop" type="button" data-i18n="btn.shop">Liveries</button>
+        </div>
+        <p class="panel__note" data-i18n="menu.how">W / S drive · A / D steer · Space handbrake</p>
+      </div>
+    </div>
+
+    <!-- ================= 涂装商店 ================= -->
+    <div class="overlay" id="ov-shop">
+      <div class="panel">
+        <h2 class="panel__title" data-i18n="shop.title">Liveries</h2>
+        <p class="panel__desc" data-i18n="shop.desc">Paint jobs for the wagon. Coins only.</p>
+        <div class="shopgrid" id="shop-grid"></div>
+        <div class="btn-row">
+          <button class="btn btn--ghost" id="btn-shop-close" type="button" data-i18n="btn.close">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= 暂停 ================= -->
+    <div class="overlay" id="ov-pause">
+      <div class="panel">
+        <h2 class="panel__title" data-i18n="pause.title">Paused</h2>
+        <p class="panel__desc" data-i18n="pause.desc">The fryer waits.</p>
+        <div class="btn-row">
+          <button class="btn btn--primary" id="btn-resume" type="button" data-i18n="btn.resume">Resume</button>
+        </div>
+        <div class="btn-row btn-row--sub">
+          <button class="btn btn--ghost" id="btn-pause-home" type="button" data-i18n="btn.home">Home</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= 失败 ================= -->
+    <div class="overlay" id="ov-over">
+      <div class="panel">
+        <h2 class="panel__title" id="over-title" data-i18n="over.cold">The order went cold</h2>
+        <p class="panel__desc" id="over-desc">You dropped 0 of 0.</p>
+        <div class="panel__stats">
+          <div class="stat"><span class="stat__label" data-i18n="over.stops">Delivered</span><span class="stat__value num" id="over-stops">0/0</span></div>
+          <div class="stat"><span class="stat__label" data-i18n="over.coins">Coins earned</span><span class="stat__value num" id="over-coins">0</span></div>
+        </div>
+        <div class="panel__ad">
+          <button class="btn btn--ad btn--wide" id="btn-revive" type="button" data-i18n="btn.revive">Keep this box hot</button>
+          <button class="btn btn--accent btn--wide" id="btn-double" type="button" data-i18n="btn.double">Watch ad · x2 coins</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="btn-retry" type="button" data-i18n="btn.retry">Run it again</button>
+          <button class="btn btn--ghost" id="btn-home" type="button" data-i18n="btn.home">Home</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= 过关 ================= -->
+    <div class="overlay" id="ov-clear">
+      <div class="panel">
+        <h2 class="panel__title" data-i18n="clear.title">Street cleared</h2>
+        <p class="panel__desc" data-i18n="clear.desc">Every box arrived steaming.</p>
+        <div class="panel__stats">
+          <div class="stat"><span class="stat__label" data-i18n="clear.time">Heat left</span><span class="stat__value num" id="clear-time">0s</span></div>
+          <div class="stat"><span class="stat__label" data-i18n="clear.drift">Longest drift</span><span class="stat__value num" id="clear-drift">0.0s</span></div>
+          <div class="stat"><span class="stat__label" data-i18n="clear.coins">Coins</span><span class="stat__value num" id="clear-coins">0</span></div>
+        </div>
+        <div class="panel__ad">
+          <button class="btn btn--ad btn--wide" id="btn-clear-double" type="button" data-i18n="btn.double">Watch ad · x2 coins</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn--primary btn--wide" id="btn-next" type="button" data-i18n="btn.next">Next street</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 开屏：真实百分比 + pipygames.com ================= -->
+<div id="boot" class="boot" role="status" aria-live="polite">
+  <div id="boot-bg" class="boot__bg" aria-hidden="true"></div>
+  <div class="boot__veil" aria-hidden="true"></div>
+  <p class="boot__kicker" data-i18n="boot.loading">Loading</p>
+  <h1 id="boot-title" class="boot__title">City Drifter</h1>
+  <div class="boot__ring" aria-hidden="true"><i></i><i></i><b class="boot__core"></b></div>
+  <div class="boot__bar"><em id="boot-fill"></em></div>
+  <div class="boot__pct"><b id="boot-pct">0</b>%</div>
+  <p class="boot__tip" id="boot-tip" data-i18n="boot.tip">Warming the fryer</p>
+  <div class="boot__mark">pipygames.com</div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
